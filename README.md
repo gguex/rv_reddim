@@ -288,6 +288,12 @@ data/                   MNIST test images and processed PBMC3k data
 archive/                earlier material, kept for the record, in older terms
 ```
 
+## License
+
+The code is released under the [MIT License](LICENSE). The datasets in `data/`
+come from their original providers, MNIST and the PBMC3k data of 10x Genomics as
+processed by scanpy, and remain under their own terms.
+
 ## Citation
 
 ```bibtex
