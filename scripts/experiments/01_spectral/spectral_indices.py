@@ -1,18 +1,18 @@
-"""
-spectral_indices.py  —  indices from saved spectral coordinates
-===============================================================
+"""spectral_indices.py  --  indices from saved spectral coordinates
+=================================================================
 
 Reads the embeddings saved by spectral_run.py (results/01_spectral/coordinates/)
-and computes, for each (dataset × method):
+and computes, for each (dataset x method):
   * identity vs the reference: Procrustes disparity, kNN overlap,
   * quality: trustworthiness, ARI (labelled datasets only),
-  * rv_final, rv_max (linear-readout ceiling), rv_ratio (from run_meta.csv).
+  * rv_final, rv_max (alignment ceiling of a linear output), rv_ratio (from
+    run_meta.csv).
 
 Reference-only quality (trustworthiness, ARI) is logged once per method. Two files
 are written to results/01_spectral/indices/ on each run:
-  * spectral_indices_tidy.csv  — long/tidy form (one row per index value),
-  * spectral_indices_table.csv — wide methods × indices table (framework variant).
-Variants in the tidy file: framework, reference.
+  * spectral_indices_tidy.csv  -- long/tidy form (one row per index value),
+  * spectral_indices_table.csv -- wide methods x indices table (RV embeddings).
+Variants in the tidy file: rv, reference.
 """
 
 # ruff: noqa: E402, I001  (imports follow the sys.path bootstrap)
@@ -41,7 +41,7 @@ from src.datasets import load_all  # noqa: E402
 
 EXP = "01_spectral"
 FAMILY = "spectral"  # section tag kept in the tidy CSV rows
-VARIANT = "framework"  # the single framework embedding (readout set per method)
+VARIANT = "rv"  # the RV embedding (axis convention set per method)
 
 # columns of the methods × indices table (spectral_indices_table.csv), in order
 TABLE_INDICES = [
@@ -63,7 +63,7 @@ def write_table(
     path: Path,
 ) -> Path:
     """Pivot the tidy rows into a wide methods × indices table: one row per
-    (dataset, method) for the framework_linear variant, columns = TABLE_INDICES.
+    (dataset, method) for the RV embedding, columns = TABLE_INDICES.
     Missing cells (e.g. ARI on unlabelled Swiss-roll) are left blank."""
     cell: dict[tuple[str, str], dict[str, object]] = {}
     for r in rows:
@@ -106,14 +106,14 @@ def main() -> None:
     for ds in datasets.values():
         for m in SPECTRAL_METHODS:
             ref = np.load(exp_coord_path(EXP, ds.name, m.key, "reference"))
-            fw = np.load(exp_coord_path(EXP, ds.name, m.key, "framework"))
+            y_rv = np.load(exp_coord_path(EXP, ds.name, m.key, "rv"))
 
             log.add(
                 FAMILY,
                 ds.name,
                 m.name,
                 "procrustes",
-                ix.procrustes_disparity(fw, ref),
+                ix.procrustes_disparity(y_rv, ref),
                 variant=VARIANT,
                 k=TRUST_K,
             )
@@ -122,7 +122,7 @@ def main() -> None:
                 ds.name,
                 m.name,
                 "knn_overlap",
-                ix.knn_overlap(fw, ref, k=TRUST_K),
+                ix.knn_overlap(y_rv, ref, k=TRUST_K),
                 variant=VARIANT,
                 k=TRUST_K,
             )
@@ -131,7 +131,7 @@ def main() -> None:
                 ds.name,
                 m.name,
                 "trustworthiness",
-                ix.trustworthiness(ds.X, fw, k=TRUST_K),
+                ix.trustworthiness(ds.X, y_rv, k=TRUST_K),
                 variant=VARIANT,
                 k=TRUST_K,
             )
@@ -141,7 +141,7 @@ def main() -> None:
                     ds.name,
                     m.name,
                     "ari",
-                    ix.ari(fw, ds.labels),
+                    ix.ari(y_rv, ds.labels),
                     variant=VARIANT,
                 )
             for idx_name, v in meta[(ds.name, m.key)].items():
@@ -154,7 +154,7 @@ def main() -> None:
                     variant=VARIANT,
                 )
 
-            # reference quality (framework-independent), logged once
+            # reference quality (independent of the RV embedding), logged once
             log.add(
                 FAMILY,
                 ds.name,

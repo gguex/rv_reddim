@@ -1,13 +1,15 @@
 # Hollow RV and regularization on the same MNIST sample
 
-This is the experiment retained in the revised manuscript. It reuses exactly
-the 2,000 observations and artifacts from the earlier `04_tether` figure: a
-balanced MNIST sample with 200 images per digit, seed 0, perplexity 30,
-softening 0.5, and PCA initialization.
+This is the experiment of Section 7.5 and Figure 2 of the paper. It reuses
+exactly the 2,000 observations and artifacts of the
+[full-RV baseline](../../04_full_rv_baseline/): a balanced MNIST sample with 200
+images per digit, seed 0, perplexity 30, softening 0.5, and PCA initialization.
+That folder was called `04_tether` when this experiment ran, and `config.json`
+keeps the paths and hashes of that time.
 
 ## Comparisons
 
-The figure reuses the historical full-RV and t-SNE coordinates without
+The figure reuses the saved full-RV and t-SNE coordinates without
 modification. The full-RV solution after 500 steps is the unique common state
 before any branch-specific update.
 
@@ -40,7 +42,7 @@ comparison at equal penalty strength.
 - `summary.csv`: metrics for all configurations;
 - `trajectories.csv`: hollow and strongly regularized trajectories;
 - `coordinates.npz`: data, input kernel, and coordinates;
-- `config.json`: protocol, versions, and hashes of the historical artifacts.
+- `config.json`: protocol, versions, and hashes of the reused artifacts.
 
 Reproduce the experiment from the repository root with:
 

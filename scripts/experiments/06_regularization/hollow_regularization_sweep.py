@@ -48,7 +48,7 @@ from src.rv_kernels import (
     rv_dimred,
 )
 
-OLD = ROOT / "results/04_tether"
+OLD = ROOT / "results/04_full_rv_baseline"
 OUT = ROOT / "results/06_regularization/hollow_regularization_sweep"
 CONFIG: dict[str, Any] = {
     "scope": "exploratory; not included in the manuscript",

@@ -1,29 +1,28 @@
 """Numerical ranks of the coordinate-to-kernel maps.
 
-For the two canonical nonlinear readouts, the local image
-    S_q^kappa = { Q kappa(arg(Y)) Q^T : Y in R^{n x q} }
-has, at regular configurations, dimension
-    (B) distance readout   arg(Y) = D^2(Y):   dim = n*q - C(q+1, 2),
-    (A) dot-prod. readout  arg(Y) = Y Y^T:    dim = n*q - C(q, 2),
-the invariances being the motions the readout cannot see: all rigid motions
-(translation q + rotation q(q-1)/2) leave every distance fixed, while a
-non-affine dot-product readout registers translations and only rotations
-remain. For q=2 the distance case is the headline  dim = 2n - 3; the
-dot-product sheet is thicker by exactly q. Regular configurations certify the
-generic rank for the exponential profile.
+For the two canonical families of non-linear output similarities, the local
+image of
+    Phi(Y) = Q kappa(arg(Y)) Q^T
+has, at regular configurations, the dimension
+    (B) distance family     arg(Y) = D^2(Y):   dim = n*q - C(q+1, 2),
+    (A) dot-product family  arg(Y) = Y Y^T:    dim = n*q - C(q, 2).
+The subtracted terms count the motions that leave the kernel unchanged: a
+distance similarity cannot see rigid motions (q translations and q(q-1)/2
+rotations), whereas a non-affine dot-product similarity registers translations,
+so only rotations remain. For q = 2 the distance case gives dim = 2n - 3; the
+dot-product sheet has exactly q more dimensions.
 
 We estimate the local dimension as the rank of the Jacobian of
     Y  |->  K_Y = Q kappa(arg(Y)) Q^T
         (Student-t: kappa = 1/(1+t) on D^2;  exponential: kappa = exp(t/10)
          on Y Y^T, scaled to keep entries in a sane numerical range)
-at generic (random) base points Y0, via torch autograd. We sweep
-q in {1,2,3} AND n in {30,50,80,120} to show the formulas hold across sample
-sizes (not a coincidence at one n) and print the singular-value gap around the
-predicted rank as evidence of a well-defined rank (a clean spectral cliff).
+at random base points Y0, via torch autograd. We sweep q in {1,2,3} and n in
+{30,50,80,120} to show that the formulas hold across sample sizes, and print the
+singular-value gap around the predicted rank as evidence of a well-defined rank.
 
-The rank is a property of the map, not of any dataset: base points are random,
-so nothing here depends on MNIST / single-cell / Swiss-roll. Writes the sweep to
-results/02_manifold_dim/indices/manifold_dim.csv.
+The rank is a property of the map, not of a dataset: base points are random, so
+nothing here depends on MNIST, single-cell or Swiss-roll data. Writes the sweep
+to results/02_manifold_dim/indices/manifold_dim.csv.
 """
 
 # ruff: noqa: E402, I001  (imports follow the sys.path bootstrap)
@@ -46,11 +45,11 @@ from src.rv_kernels import centering_operator, default_weights  # noqa: E402
 EXP = "02_manifold_dim"
 NS = (30, 50, 80, 120)     # sample sizes (rank must not be a coincidence at one n)
 DS = (1, 2, 3)             # embedding dimensions to test
-READOUTS = ("student_t", "dot_exp")   # (B) distance / (A) dot-product readout
+SIMILARITIES = ("student_t", "dot_exp")   # (B) distance / (A) dot-product similarity
 N_SAMPLES = 5              # random base points Y0 per (n, q) (test genericity)
 SEED = 0
 CSV_FIELDS = [
-    "readout",
+    "similarity",
     "n",
     "q",
     "n_in",
@@ -64,17 +63,17 @@ torch.set_default_dtype(torch.float64)   # accurate singular values / rank
 
 
 def k_map_factory(
-    n: int, q: int, Q: torch.Tensor, readout: str
+    n: int, q: int, Q: torch.Tensor, similarity: str
 ) -> Callable[[torch.Tensor], torch.Tensor]:
     """Return f: R^{n*q} -> R^{n*n}, the flattened centered output kernel."""
 
     def f(y_flat: torch.Tensor) -> torch.Tensor:
         Y = y_flat.reshape(n, q)
-        if readout == "student_t":                # (B) distance readout
+        if similarity == "student_t":                # (B) distance similarity
             sq = (Y * Y).sum(dim=1)
             d2 = (sq.unsqueeze(1) + sq.unsqueeze(0) - 2.0 * (Y @ Y.T)).clamp_min(0.0)
             G = 1.0 / (1.0 + d2)
-        else:                                     # (A) dot-product readout
+        else:                                     # (A) dot-product similarity
             G = torch.exp((Y @ Y.T) / 10.0)       # kappa' != 0, non-affine, analytic
         K = Q @ G @ Q.T                           # centered kernel in K_n
         return K.reshape(-1)
@@ -82,9 +81,9 @@ def k_map_factory(
     return f
 
 
-def invariance_dim(q: int, readout: str) -> int:
-    """Motions the readout cannot see: rigid (B) vs rotations only (A)."""
-    return comb(q + 1, 2) if readout == "student_t" else comb(q, 2)
+def invariance_dim(q: int, similarity: str) -> int:
+    """Motions the similarity cannot see: rigid (B) vs rotations only (A)."""
+    return comb(q + 1, 2) if similarity == "student_t" else comb(q, 2)
 
 
 def numerical_rank(sv: np.ndarray, n_in: int) -> tuple[int, float]:
@@ -94,17 +93,17 @@ def numerical_rank(sv: np.ndarray, n_in: int) -> tuple[int, float]:
 
 
 def main() -> None:
-    print("local dimension of the coordinate-to-kernel map  (two readouts)")
-    print(f"  rank on {N_SAMPLES} random base points Y0 per (readout, n, q)")
+    print("local dimension of the coordinate-to-kernel map  (two families)")
+    print(f"  rank on {N_SAMPLES} random base points Y0 per (similarity, n, q)")
     print(f"  sweeping n in {NS} to rule out a coincidence at any single n\n")
 
     rows: list[dict[str, object]] = []
     all_ok = True
-    for readout in READOUTS:
-        family = "(B) distance, Student-t" if readout == "student_t" \
+    for similarity in SIMILARITIES:
+        family = "(B) distance, Student-t" if similarity == "student_t" \
             else "(A) dot-product, exponential"
-        inv_label = "C(q+1,2)" if readout == "student_t" else "C(q,2)"
-        print(f"  readout: {family}   predicted = n*q - {inv_label}")
+        inv_label = "C(q+1,2)" if similarity == "student_t" else "C(q,2)"
+        print(f"  similarity: {family}   predicted = n*q - {inv_label}")
 
         for N in NS:
             w = default_weights(N, "cpu")
@@ -116,9 +115,9 @@ def main() -> None:
             print("    " + "-" * 65)
 
             for q in DS:
-                f = k_map_factory(N, q, Q, readout)
+                f = k_map_factory(N, q, Q, similarity)
                 n_in = N * q
-                invariance = invariance_dim(q, readout)
+                invariance = invariance_dim(q, similarity)
                 predicted = N * q - invariance
 
                 ranks: list[int] = []
@@ -145,7 +144,7 @@ def main() -> None:
                       f"{rank_str:>14} {min_gap:>11.2e}  {flag}")
                 rows.append(
                     {
-                        "readout": readout,
+                        "similarity": similarity,
                         "n": N,
                         "q": q,
                         "n_in": n_in,
@@ -156,7 +155,7 @@ def main() -> None:
                         "min_gap": min_gap,
                     }
                 )
-            if readout == "student_t":
+            if similarity == "student_t":
                 print(f"    headline (q=2): dim = 2n - 3 = {2 * N - 3}\n")
             else:
                 print(f"    thicker by q = translations (q=2: {2 * N - 1})\n")

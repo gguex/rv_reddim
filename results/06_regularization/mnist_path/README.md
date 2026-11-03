@@ -1,16 +1,16 @@
-# Kernel t-SNE regularization path on MNIST
+# Regularization path on MNIST with the kernels of t-SNE
 
-This experiment shows the progressive effect of the L² penalty on the neutral
-component of the output kernel. It uses 500 MNIST images, namely the first 50
-available images of each digit in the test file.
+This preliminary experiment, no longer used in the paper, shows the progressive
+effect of the quadratic penalty on the neutral component of the output kernel.
+It uses 500 MNIST images, namely the first 50 available images of each digit in
+the test file.
 
 ## Protocol
 
-The construction called "Kernel t-SNE" here combines the manuscript's t-SNE
-input kernel (adaptive Gaussian affinities, perplexity 30, softening 0.5) with a
-Student-t output kernel. The alignment objective is full RV. It is therefore a
-method within the proposed framework rather than the KL loss of classical
-t-SNE.
+The input kernel is the softened t-SNE affinity of the paper (adaptive Gaussian
+affinities, perplexity 30, softening 0.5), the output similarity is Student-t,
+and the objective is full RV. This is therefore an RV alignment with the kernels
+of t-SNE, not the KL loss of t-SNE.
 
 The dimensionless penalty is
 

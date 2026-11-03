@@ -17,7 +17,7 @@ Each loader returns a :class:`Dataset`:
     label_type  "discrete" (labelled) or "continuous" (Swiss-roll)
 
 ``has_labels`` is a convenience property gating ARI, the class kernel and the
-unsupervised-supervised hybrid.
+supervised interpolation.
 """
 
 from __future__ import annotations

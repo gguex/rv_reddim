@@ -1,37 +1,43 @@
-"""
-rv_kernels.py
+"""rv_kernels.py
 =============
 
-Kernel "lego pieces" for RV-coefficient dimensionality reduction.
+Kernels, the RV coefficient and solvers for dimensionality reduction as kernel
+alignment.
 
-Every kernel maps a coordinate / similarity input to a *centered* kernel matrix
+Every kernel is returned in centered form
 
-        K = Q G Q^T ,     Q = diag(sqrt(f)) (I - 1 f^T)
+        K = Q G Q^T ,     Q = diag(sqrt(f)) (I - 1 f^T),
 
-so that K lies in the weighted kernel space K_n (i.e. K sqrt(f) = 0).
-All kernels share the same signature
+where G is a raw similarity matrix and f holds the observation weights, so
+that K lies in the kernel space K_n (K sqrt(f) = 0). All kernel functions share
+the signature
 
         compute_*_kernel_torch(
             coords, param=None, weights=None, device="cpu"
-        ) -> (n,n) torch.Tensor
+        ) -> (n, n) torch.Tensor
 
-so that an INPUT kernel and an OUTPUT kernel can be plugged into the optimiser
-like two interchangeable bricks (see `rv_dimred` and the __main__ demo).
+so that any input kernel can be paired with any output similarity in
+`rv_dimred`.
 
 ----------------------------------------------------------------------------
-INPUT vs OUTPUT kernels
+Input kernels and output similarities
 ----------------------------------------------------------------------------
-* OUTPUT kernels (linear, polynomial, gaussian, student_t, umap) are written in
-  pure differentiable PyTorch: K_Y is a function of the embedding Y = `coords`,
-  and autograd back-propagates through them during gradient ascent on RV.
+* Output similarities (linear, polynomial, gaussian, student_t, umap) are
+  written in differentiable PyTorch. They turn the coordinates Y = `coords`
+  into the output kernel K_Y, and autograd differentiates RV through them.
 
-* INPUT kernels (linear, geodesic, lle, laplacian, diffusion, gaussian_affinity,
-  fuzzy_topological, rbf, class) are computed ONCE from the fixed data X.
-  Graph-based ones rely on numpy/scipy/sklearn internally and return a constant
-  tensor; they need not be differentiable.
+* Input kernels (linear, geodesic, lle, laplacian, diffusion,
+  gaussian_affinity, fuzzy_topological, rbf, class) are computed once from the
+  data X. The graph-based ones use numpy, scipy and scikit-learn and return a
+  constant tensor; they need not be differentiable.
 
-`param` is kernel-specific and documented in each docstring (None = sensible
-defaults). It can be a scalar, a tuple, or a dict.
+Since centered kernels form a vector space, kernels can also be mixed: a
+weighted sum of input kernels is a valid target, and a function returning a
+weighted sum of output kernels is a valid output (see
+`src.benchmark_common.supervised_output_kernel`).
+
+`param` is specific to each kernel and documented in its docstring (None gives
+the defaults). It can be a scalar, a tuple or a dict.
 ----------------------------------------------------------------------------
 """
 
@@ -125,7 +131,7 @@ def pairwise_sq_dists(Y: torch.Tensor) -> torch.Tensor:
 
 
 # ===========================================================================
-# OUTPUT kernels  (differentiable in the embedding Y = coords)
+# Output similarities  (differentiable in the coordinates Y = coords)
 # ===========================================================================
 def compute_linear_kernel_torch(
     coords: np.ndarray | torch.Tensor,
@@ -133,7 +139,7 @@ def compute_linear_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """Linear kernel G = Y Y^T, used for PCA and classical MDS readouts."""
+    """Linear kernel G = Y Y^T: the linear output, and the input kernel of PCA."""
     coords = _as_tensor(coords, device)
     n = coords.shape[0]
     weights = default_weights(n, device) if weights is None else weights.to(device)
@@ -147,7 +153,7 @@ def compute_polynomial_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """Polynomial dot-product kernel: G = (Y Y^T / q + c)^d.  -> 'curved' embeddings.
+    """Polynomial dot-product similarity: G = (Y Y^T / q + c)^d.
 
     param: dict {'c': float (default 1.0), 'd': int (default 2)}.
     The 1/q normalisation (q = output dim) keeps the kernel well-scaled.
@@ -168,9 +174,9 @@ def compute_gaussian_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """Gaussian / RBF output kernel: G_ij = exp(-||y_i - y_j||^2 / (2 sigma^2)).
+    """Gaussian distance profile: G_ij = exp(-||y_i - y_j||^2 / (2 sigma^2)).
 
-    Light-tailed neighbour readout -> SNE-like behaviour.
+    A light-tailed output similarity.
     param: sigma (float, default 1.0).
     """
     coords = _as_tensor(coords, device)
@@ -188,11 +194,12 @@ def compute_student_t_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """Student-t output kernel with nu degrees of freedom:
+    """Student-t distance profile with nu degrees of freedom:
 
         G_ij = (1 + ||y_i - y_j||^2 / nu)^{-(nu+1)/2}
 
-    nu = 1   -> the classic t-SNE kernel (1 + ||.||^2)^{-1}
+    nu = 1   -> (1 + ||.||^2)^{-1}, the output similarity of t-SNE before
+                normalization
     nu -> inf -> recovers the Gaussian (SNE) kernel
     nu < 1   -> heavier tails (Kobak et al. 2020)
     param: nu (float, default 1.0).
@@ -212,10 +219,12 @@ def compute_umap_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """UMAP rational output kernel: G_ij = (1 + a ||y_i - y_j||^{2b})^{-1}.
+    """UMAP rational profile: G_ij = (1 + a ||y_i - y_j||^{2b})^{-1}.
 
-    Generalises Student-t (a = b = 1). Defaults a=1.929, b=0.7915 match UMAP's
-    min_dist=0.1. A tiny eps stabilises the b<1 power at zero distance.
+    Generalises Student-t (a = b = 1). The defaults a=1.929, b=0.7915 are the
+    values of UMAP's curve fit for min_dist=0.001 and spread=1; the library
+    default min_dist=0.1 gives a=1.577, b=0.8951. A tiny eps stabilises the
+    b<1 power at zero distance.
     param: dict {'a': float, 'b': float}.
     """
     coords = _as_tensor(coords, device)
@@ -230,7 +239,7 @@ def compute_umap_kernel_torch(
 
 
 # ===========================================================================
-# INPUT kernels  (computed once from the fixed data X)
+# Input kernels  (computed once from the data X)
 # ===========================================================================
 def compute_geodesic_kernel_torch(
     coords: np.ndarray | torch.Tensor,
@@ -271,8 +280,8 @@ def compute_lle_kernel_torch(
     eigenvectors of Phi = the standard LLE embedding.
 
     Regularisation matches sklearn's ``barycenter_weights``: R = reg·trace(C)
-    added to the local Gram diagonal (no 1/k factor), so the framework reproduces
-    sklearn ``LocallyLinearEmbedding`` faithfully.
+    added to the local Gram diagonal (no 1/k factor), so that the spectral
+    embedding reproduces scikit-learn's ``LocallyLinearEmbedding``.
 
     param: dict {'k': int (default 10), 'reg': float (default 1e-3)}.
     """
@@ -343,8 +352,8 @@ def compute_laplacian_kernel_torch(
     sklearn's ``SpectralEmbedding`` instead applies a *degree recovery*, returning
     D^{-1/2} u_i (the random-walk / Belkin-Niyogi eigenmaps, generalised problem
     L v = mu D v). The two coincide when degrees are uniform but diverge when they
-    are heterogeneous: e.g. on single-cell data (degree CV ~ 0.76) the framework vs
-    sklearn Procrustes is ~0.10, entirely explained by the D^{-1/2} factor; on
+    are heterogeneous: e.g. on single-cell data (degree CV ~ 0.76) the Procrustes
+    disparity to scikit-learn is ~0.10, entirely explained by the D^{-1/2} factor; on
     Swiss-roll (CV ~ 0.10) it is negligible. This is a normalisation convention, not
     an error.
 
@@ -431,13 +440,14 @@ def compute_gaussian_affinity_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """Adaptive-Gaussian (perplexity) input kernel = the symmetrised t-SNE P matrix.
-    With a Student-t output this gives t-SNE-like embeddings.
+    """Adaptive-Gaussian (perplexity) input kernel: the symmetrised t-SNE matrix P.
+    This is the input affinity of t-SNE. Paired with a Student-t output, it gives
+    an RV alignment, not the t-SNE objective.
 
     param: dict {'perplexity': float (default 30), 'gamma': float (default 1.0)}.
-           gamma softens the affinity via G = (P / max P)^gamma. gamma=0.5 is the
-           Bhattacharyya/Hellinger variant (sharpens the intra/inter contrast);
-           gamma=1.0 leaves P unchanged up to the RV-invariant scale.
+           gamma softens the affinity by the entrywise power G = (P / max P)^gamma.
+           The paper uses gamma = 0.5; gamma = 1.0 leaves P unchanged up to its
+           scale, which RV ignores.
     """
     if not _HAS_SCIPY:
         raise ImportError("gaussian-affinity kernel requires sklearn for distances")
@@ -607,16 +617,19 @@ def compute_class_kernel_torch(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> torch.Tensor:
-    """Inter-class (label) kernel K_Z = P_Z K_X P_Z^T, where
-        P_Z = Z (Z^T Pi Z)^{-1} Z^T Pi
-    relocates every point onto its (weighted) class centroid, so all within-class
-    variance is removed and only the between-class (centroid) structure remains.
+    """Class kernel K_Z = P_Z K_X P_Z, with the class-averaging operator
 
-    NOTE: this is NOT LDA. With a linear output, RV-maximising against K_Z drives
-    every class to a single point (zero within-class spread), whereas LDA keeps
-    within-class spread along the discriminant axes. K_Z is the fully-supervised
-    (between-class only) limit; use it as the alpha=1 endpoint of a supervised
-    interpolation, not as an LDA surrogate.
+        P_Z = Pi^{1/2} Z (Z^T Pi Z)^{-1} Z^T Pi^{1/2}
+
+    written in kernel coordinates. P_Z is a symmetric orthogonal projector with
+    P_Z sqrt(f) = sqrt(f), so K_Z stays centered. It moves every point of a
+    Euclidean realization of K_X onto the weighted centroid of its class: K_Z is
+    the kernel of the class centroids, and within-class variation is removed.
+
+    This is not LDA. With a linear output, aligning with K_Z collapses every class
+    to a point, whereas LDA keeps within-class spread along the discriminant axes.
+    K_Z is the beta = 1 endpoint of the class-target mixture
+    (1 - beta) K_X + beta K_Z.
 
     param: dict {'labels': array-like (n,), 'base_kernel': (n,n) tensor or None}.
            If base_kernel is None, the linear kernel of `coords` is used as K_X.
@@ -630,17 +643,18 @@ def compute_class_kernel_torch(
     Z = torch.zeros((n, len(classes)), device=device)
     for c_idx, c in enumerate(classes):
         Z[torch.as_tensor(labels == c, device=device), c_idx] = 1.0
-    Pi = torch.diag(weights)
-    ZtPiZ = Z.T @ Pi @ Z
-    P_Z = Z @ torch.linalg.inv(ZtPiZ) @ Z.T @ Pi
+    sqrt_w = torch.sqrt(weights).to(Z.dtype)
+    ZtPiZ = Z.T @ torch.diag(weights.to(Z.dtype)) @ Z
+    left = sqrt_w.unsqueeze(1) * Z  # Pi^{1/2} Z
+    P_Z = left @ torch.linalg.inv(ZtPiZ) @ left.T
     K_X = p.get("base_kernel", None)
     if K_X is None:
         K_X = compute_linear_kernel_torch(coords, weights=weights, device=device)
-    return P_Z @ K_X @ P_Z.T
+    return P_Z @ K_X @ P_Z
 
 
 # ===========================================================================
-# Registry  (pick bricks by name)
+# Registries: input kernels and output similarities by name
 # ===========================================================================
 INPUT_KERNELS: dict[str, Callable[..., torch.Tensor]] = {
     "linear": compute_linear_kernel_torch,
@@ -671,11 +685,11 @@ def rv_coefficient(
 ) -> torch.Tensor:
     """RV(K1, K2) = <K1,K2> / (||K1|| ||K2||), using <A,B> = sum(A*B) for symmetric A,B.
 
-    If ``hollow`` is True, both diagonals are zeroed before the cosine (the *hollow-RV*
-    objective). The alignment then ignores the self-terms K_ii, which on the output
-    side act as a spread-suppressing 'global tether' (sum_i K_ii^2 is a near-constant
-    floor in ||K_Y||); removing them frees the embedding to spread, recovering the
-    neighbour-embedding regime (cf. scripts/tests/test_diag_energy.py)."""
+    If ``hollow`` is True, both diagonals are zeroed before the cosine: this is the
+    hollow RV coefficient. Full and hollow RV are the same cosine of the
+    off-diagonal entries under two inner products, the full one adding the degree
+    energy of the diagonal (Section 6.1 of the paper). ``hollow`` therefore changes
+    the comparison metric; it does not by itself make the objective t-SNE."""
     if hollow:
         off = 1.0 - torch.eye(K1.shape[0], device=K1.device, dtype=K1.dtype)
         K1 = K1 * off
@@ -686,15 +700,17 @@ def rv_coefficient(
 
 
 # ===========================================================================
-# Spectral closed-form solvers: exact RV optima for the linear readout
+# Closed-form solvers for the linear output
 # ---------------------------------------------------------------------------
-# On S_d = {K >= 0, rank(K) <= d}, maximizing the RV cosine is a Frobenius
-# projection solved by truncating K_X to its top-d eigenpairs (Eckart-Young /
-# classical MDS). No iteration is needed, and the result reaches the alignment
-# ceiling RV_max(d). The solver is modular in the input kernel. Two readouts differ
-# in their axis scaling: `linear` uses the sqrt(lambda) (PCA/MDS) scaling;
-# `orthonormal` uses balanced unit axes (the native readout of methods defined as
-# orthonormal eigenvectors, e.g. Laplacian Eigenmaps, LLE).
+# With a linear output, the reachable kernels are the centered PSD kernels of
+# rank at most q, a generally non-convex cone. Maximizing RV over this cone keeps
+# the top-q positive eigenpairs of K_X (spectral truncation), with no iteration,
+# and reaches the alignment ceiling RV_max(q). Any input kernel can be used. Two
+# axis conventions are provided: `spectral_embed_linear` scales each axis by
+# sqrt(lambda) (PCA, classical MDS, Isomap, kernel PCA, diffusion maps) and
+# attains the ceiling; `spectral_embed_orthonormal` uses balanced axes (Q Y with
+# orthonormal columns), the convention of Laplacian eigenmaps and LLE, which
+# recovers the same eigenspace without generally attaining the ceiling.
 # ===========================================================================
 def _truncated_eig(K_X: torch.Tensor, q: int) -> tuple[torch.Tensor, torch.Tensor]:
     """Top-q eigenpairs of a symmetric kernel, eigenvalues sorted descending.
@@ -708,12 +724,11 @@ def _truncated_eig(K_X: torch.Tensor, q: int) -> tuple[torch.Tensor, torch.Tenso
 
 
 def rv_ceiling(K_X: torch.Tensor, q: int = 2) -> float:
-    """Return the linear-readout alignment ceiling RV_max(q).
+    """Return the alignment ceiling RV_max(q) of a linear output.
 
-    RV_max(q) = sqrt( sum_{j<=q} (lambda_j^+)^2 / ||K_X||_F^2 ), computed from the
-    top-q eigenvalues of K_X (clipped at 0) and the full Frobenius norm; no full
-    eigendecomposition needed. No output kernel with a linear readout can exceed it,
-    and the clipped truncation attains it exactly."""
+    RV_max(q) = sqrt( sum_{j<=q} (lambda_j^+)^2 / ||K_X||_F^2 ), from the top-q
+    eigenvalues of K_X (clipped at 0) and its Frobenius norm. No linear output of
+    rank at most q exceeds it, and the clipped truncation attains it exactly."""
     lam, _ = _truncated_eig(K_X, q)
     num = (lam.clamp_min(0.0) ** 2).sum()
     den = (K_X * K_X).sum()
@@ -748,12 +763,13 @@ def spectral_embed_orthonormal(
     weights: torch.Tensor | None = None,
     device: str | torch.device = "cpu",
 ) -> tuple[torch.Tensor, float]:
-    """Closed-form RV optimum with ORTHONORMAL (balanced) axes Y = Pi^{-1/2} U_q --
-    no sqrt(lambda) scaling. The induced output kernel is the rank-q projector
-    U_q U_q^T. This is the native readout for spectral methods defined as orthonormal
-    eigenvectors (Laplacian Eigenmaps, LLE), where spectral_embed_linear's sqrt(lambda)
-    scaling would stretch the axes by sqrt(lambda_j) and diverge from the reference.
-    Returns (Y, rv).
+    """Best RV alignment with balanced axes, Y = Pi^{-1/2} U_q.
+
+    Requiring Q Y to have orthonormal columns makes the output kernel the rank-q
+    projector U_q U_q^T, and RV is then maximized by the top-q eigenvectors of K_X.
+    This is the convention of Laplacian eigenmaps and LLE. It recovers the leading
+    eigenspace of K_X but generally not the ceiling RV_max(q), which needs the
+    sqrt(lambda) scaling of spectral_embed_linear. Returns (Y, rv).
     """
     n = K_X.shape[0]
     weights = default_weights(n, device) if weights is None else weights.to(device)
@@ -768,10 +784,11 @@ def kernel_trace_penalty(K: torch.Tensor, trace_target: float) -> torch.Tensor:
 
     For a weighted centered kernel K and K0 = I - sqrt(f) sqrt(f)^T,
     this is ||P0(K) - trace_target K0/(n-1)||_F^2 / 2.
-    It controls kernel inertia, not the Euclidean radius of the coordinates.
+    It controls the trace, or inertia, of the kernel, not the Euclidean radius
+    of the coordinates.
     """
     if K.ndim != 2 or K.shape[0] != K.shape[1] or K.shape[0] < 2:
-        raise ValueError("K must be a square kernel with at least two objects")
+        raise ValueError("K must be a square kernel with at least two observations")
     if not math.isfinite(trace_target) or trace_target <= 0:
         raise ValueError("trace_target must be finite and strictly positive")
     return (torch.trace(K) - trace_target).square() / (2 * (K.shape[0] - 1))
@@ -796,8 +813,10 @@ def rv_dimred(
 ) -> tuple[torch.Tensor, float]:
     """Maximise RV(K_X, K_Y(Y)) minus an optional neutral-component penalty.
 
-    K_X            : (n,n) fixed input kernel (any INPUT_KERNELS output).
-    output_kernel  : name in OUTPUT_KERNELS, or a callable with the kernel signature.
+    K_X            : (n,n) fixed input kernel: any centered kernel, for instance
+                     from INPUT_KERNELS or a mixture of them.
+    output_kernel  : name of an output similarity in OUTPUT_KERNELS, or a callable
+                     with the same signature (for instance a mixture of outputs).
     hollow         : if True, compute RV with both kernel diagonals zeroed.
     trace_strength : nonnegative lambda in lambda*(Tr(K_Y)-trace_target)^2/(2(n-1)).
                      Zero preserves the unregularized optimization trajectory.

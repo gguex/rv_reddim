@@ -81,7 +81,7 @@ def main() -> None:
         return ok
 
     # A real centered input kernel K_X in K_n (any symmetric matrix would do for the
-    # identity; we use the framework's own linear kernel to validate end to end).
+    # identity; we use the project's own linear kernel to validate end to end).
     X = torch.randn(N, 5)
     K_X = compute_linear_kernel_torch(X, weights=w).detach()
     Ktil = Q.T @ K_X @ Q                                   # <K_X,K_Y> = <Ktil, G_Y>

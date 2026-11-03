@@ -14,7 +14,7 @@ For interpretable parameters, define `T = 1 - sum(f_i^2)`,
 `rho = Tr(K_Y)/T`, `t0 = rho0*T`, and `lambda = eta*(n-1)/T^2`.
 The objective becomes `RV - eta*(rho-rho0)^2/2`.
 
-- 60 objects: three Gaussian groups of 20 points in R³, seed 20260918.
+- 60 observations: three Gaussian groups of 20 points in R³, seed 20260918.
   Centers (-2,0,0), (2,0,1), and (0,3,-1), with isotropic standard deviation
   0.6. The data are centered and divided by the median distance between
   distinct pairs.

@@ -49,10 +49,10 @@ def main() -> None:
         for c, m in enumerate(methods):
             ax = axes[r, c]
             ref = np.load(exp_coord_path(EXP, ds.name, m.key, "reference"))
-            fw = np.load(exp_coord_path(EXP, ds.name, m.key, "framework"))
-            _, fw_aligned, _ = ix.align_procrustes(ref, fw)  # canonical orientation
+            y_rv = np.load(exp_coord_path(EXP, ds.name, m.key, "rv"))
+            _, rv_aligned, _ = ix.align_procrustes(ref, y_rv)  # canonical orientation
             ax.scatter(
-                fw_aligned[:, 0], fw_aligned[:, 1],
+                rv_aligned[:, 0], rv_aligned[:, 1],
                 c=ds.color, cmap=ds.cmap, s=4, alpha=0.85, linewidths=0,
             )
             ax.set_xticks([])
@@ -64,7 +64,7 @@ def main() -> None:
                 ax.set_ylabel(ds.name, fontsize=11)
 
     fig.suptitle(
-        "Spectral embeddings from input-kernel and output-axis conventions",
+        "Six spectral methods: six input kernels aligned with a linear output",
         fontsize=13,
     )
     fig.tight_layout()

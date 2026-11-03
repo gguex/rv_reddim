@@ -8,10 +8,10 @@ initializations and optimizers, so the disparities do not isolate a causal effec
 For MNIST (n=2000) and single-cell (n=2638) at the shared operating point
 (neighbour hp = 30, softening gamma = 0.5) we build four 2-D embeddings:
 
-  framework_tsne  hollow-RV on adaptive-Gaussian input + Student-t profile
-  framework_umap  hollow-RV on fuzzy-topological input + UMAP profile
-  reference_tsne  sklearn.manifold.TSNE   (perplexity 30)
-  reference_umap  umap-learn UMAP         (n_neighbors 30)
+  hollow_rv_student_t  hollow-RV on adaptive-Gaussian input + Student-t profile
+  hollow_rv_umap  hollow-RV on fuzzy-topological input + UMAP profile
+  library_tsne  sklearn.manifold.TSNE   (perplexity 30)
+  library_umap  umap-learn UMAP         (n_neighbors 30)
 
 and report the full 4x4 Procrustes-disparity matrix. In the saved runs, the two
 RV variants are closer to each other than either is to its nominal reference.
@@ -59,7 +59,7 @@ DATASETS = ("mnist", "singlecell")   # labelled neighbour-embedding datasets
 PERPLEXITY = 30                       # canonical neighbour hp (t-SNE side)
 N_NEIGHBORS = 30                      # canonical neighbour hp (UMAP side)
 GAMMA = 0.5                           # input-affinity softening
-LABELS = ["framework_tsne", "framework_umap", "reference_tsne", "reference_umap"]
+LABELS = ["hollow_rv_student_t", "hollow_rv_umap", "library_tsne", "library_umap"]
 
 
 def embeddings(ds: Dataset, device: str) -> dict[str, np.ndarray]:
@@ -89,10 +89,10 @@ def embeddings(ds: Dataset, device: str) -> dict[str, np.ndarray]:
         ).fit_transform(ds.X)
     )
     return {
-        "framework_tsne": np.asarray(fw_tsne, dtype=np.float32),
-        "framework_umap": np.asarray(fw_umap, dtype=np.float32),
-        "reference_tsne": np.asarray(ref_tsne, dtype=np.float32),
-        "reference_umap": np.asarray(ref_umap, dtype=np.float32),
+        "hollow_rv_student_t": np.asarray(fw_tsne, dtype=np.float32),
+        "hollow_rv_umap": np.asarray(fw_umap, dtype=np.float32),
+        "library_tsne": np.asarray(ref_tsne, dtype=np.float32),
+        "library_umap": np.asarray(ref_umap, dtype=np.float32),
     }
 
 
@@ -129,9 +129,10 @@ def main() -> None:
             cells = "  ".join(f"{mat[i, j]:.4f}" for j in range(len(LABELS)))
             print(f"    {lab:<16} {cells}")
         # the payoff comparison
-        fw_pair = mat[LABELS.index("framework_tsne"), LABELS.index("framework_umap")]
-        fw_ref_t = mat[LABELS.index("framework_tsne"), LABELS.index("reference_tsne")]
-        fw_ref_u = mat[LABELS.index("framework_umap"), LABELS.index("reference_umap")]
+        idx = LABELS.index
+        fw_pair = mat[idx("hollow_rv_student_t"), idx("hollow_rv_umap")]
+        fw_ref_t = mat[idx("hollow_rv_student_t"), idx("library_tsne")]
+        fw_ref_u = mat[idx("hollow_rv_umap"), idx("library_umap")]
         print(
             f"    -> fw_tsne~fw_umap = {fw_pair:.4f}  <  "
             f"fw_tsne~ref_tsne = {fw_ref_t:.4f},  fw_umap~ref_umap = {fw_ref_u:.4f}\n"

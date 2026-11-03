@@ -7,8 +7,8 @@ the fixed hyperparameters and seeds, the shared PCA initialisation, reference
 spectral embeddings, the RV-maximisation runner, the spectral-method registry,
 the tidy-CSV writer and the figure/coordinate path helpers.
 
-The aim is that every driver script (spectral / approximations / hybrids) builds
-on the *same* kernels, init and indices so results are comparable.
+Every experiment script builds on the same kernels, initialization and indices,
+so that the results are comparable.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
 COORDS_ROOT = RESULTS_DIR / "coordinates"  # saved embeddings, one subdir per family
 
 # Per-dataset hyperparameters (perplexity for t-SNE, n_neighbors for UMAP),
-# tuned for framework↔reference agreement with the γ=SOFTENING input affinity.
-# The same value is used on both the framework and the library-reference side.
+# tuned for agreement between the RV embedding and the library reference with the
+# γ=SOFTENING input affinity. The same value is used on both sides.
 APPROX_HYPERPARAMS: dict[str, dict[str, int]] = {
     "singlecell": {"perplexity": 100, "n_neighbors": 100},
     "mnist": {"perplexity": 30, "n_neighbors": 50},
@@ -99,9 +99,10 @@ def pca_embedding(X: np.ndarray, q: int = Q) -> np.ndarray:
 
 
 def pca_init(X: np.ndarray, q: int = Q) -> np.ndarray:
-    """Framework init: full-scale PCA projection. Same PCA *directions* as the
-    sklearn-convention init below, but at a numerically friendly scale so the RV
-    gradient-ascent (Adam) converges for linear output kernels too. Procrustes/RV
+    """Initialization of the RV runs: full-scale PCA projection. Same PCA
+    *directions* as the sklearn-convention init below, but at a numerically
+    friendly scale so the RV gradient ascent (Adam) converges for linear output
+    kernels too. Procrustes/RV
     are scale-invariant, so comparing against a reference started from
     :func:`pca_init_sklearn` stays legitimate."""
     return pca_embedding(X, q)
@@ -236,10 +237,10 @@ class SpectralMethod:
     input_kernel: Callable[[torch.Tensor, Dataset, str, torch.Tensor], torch.Tensor]
     # reference embedding: (X_np, ds) -> (n, q) array
     reference: Callable[[np.ndarray, Dataset], np.ndarray]
-    # closed-form readout matching the reference's axis convention:
-    #   "linear"      -> sqrt(lambda) scaling (PCA / MDS / Isomap / KPCA / diffusion)
-    #   "orthonormal" -> balanced unit axes (Laplacian Eigenmaps, LLE)
-    readout: str = "linear"
+    # axis convention of the closed-form solution, matching the reference:
+    #   "eigenvalue_scaled" -> sqrt(lambda) scaling (PCA, MDS, Isomap, KPCA, diffusion)
+    #   "balanced"          -> orthonormal Q Y (Laplacian eigenmaps, LLE)
+    axes: str = "eigenvalue_scaled"
 
 
 def _k_pca_ref(X: np.ndarray, ds: Dataset) -> np.ndarray:
@@ -284,7 +285,7 @@ SPECTRAL_METHODS: list[SpectralMethod] = [
         reference=lambda X, ds: LocallyLinearEmbedding(
             n_neighbors=K_NEIGHBORS, n_components=Q, random_state=SEED
         ).fit_transform(X),
-        readout="orthonormal",  # LLE reference = orthonormal eigenvectors
+        axes="balanced",  # LLE reference = orthonormal eigenvectors
     ),
     SpectralMethod(
         key="diffusion",
@@ -304,7 +305,7 @@ SPECTRAL_METHODS: list[SpectralMethod] = [
             n_neighbors=K_NEIGHBORS, n_components=Q, random_state=SEED
         ).fit_transform(X),
         # Laplacian Eigenmaps reference uses orthonormal eigenvectors.
-        readout="orthonormal",
+        axes="balanced",
     ),
 ]
 
@@ -323,7 +324,7 @@ class IndexLog:
         method: str,
         index_name: str,
         value: float,
-        variant: str = "framework",
+        variant: str = "rv",
         init: str = "pca",
         k: Any = "",
         run_id: Any = "",
@@ -391,7 +392,7 @@ def exp_meta_path(exp: str) -> Path:
 
 
 def coords_dir(family: str) -> Path:
-    """results/coordinates/{family}/ ('spectral' | 'approximations' | 'hybrids')."""
+    """results/coordinates/{family}/, e.g. 'neighbor_embedding_sweep'."""
     d = COORDS_ROOT / family
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -406,7 +407,7 @@ def indices_dir(family: str) -> Path:
 
 def coord_path(family: str, dataset: str, key: str, role: str) -> Path:
     """results/coordinates/{family}/{dataset}__{key}__{role}.npy. ``role`` labels
-    the embedding (e.g. 'reference', 'framework', 'framework_linear', 'embedding')."""
+    the embedding (e.g. 'reference' or 'rv')."""
     return coords_dir(family) / f"{dataset}__{key}__{role}.npy"
 
 
@@ -441,10 +442,10 @@ def save_pair_figures(
     fw_note: str = "",
     ref_note: str = "",
 ) -> None:
-    """Save a *framework* and a *reference* scatter as two separate files (for
-    side-by-side placement in LaTeX). Both are put in a shared Procrustes frame
-    (reference standardised, framework rigidly aligned onto it) so the two panels
-    are directly comparable."""
+    """Save the RV embedding and the reference as two separate scatter plots (for
+    side-by-side placement). Both are put in a shared Procrustes frame (reference
+    standardised, RV embedding aligned onto it) so the two panels are directly
+    comparable."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -454,7 +455,7 @@ def save_pair_figures(
 
     ref_std, fw_aligned, _ = ix.align_procrustes(Y_ref, Y_fw)
     for variant, Y, note in (
-        ("framework", fw_aligned, fw_note),
+        ("rv", fw_aligned, fw_note),
         ("reference", ref_std, ref_note),
     ):
         fig, ax = plt.subplots(figsize=(5, 5))

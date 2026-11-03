@@ -1,4 +1,5 @@
-"""Regularization path for the kernel t-SNE construction on sampled MNIST.
+"""Regularization path on sampled MNIST, for RV with t-SNE's input affinity and a
+Student-t output.
 
 The unregularized starting point is selected by full RV among three perturbed
 PCA initializations. Increasing eta values are then followed by continuation.
@@ -201,7 +202,8 @@ def plot_results(
     fig.legend(handles=digit_handles, title="digit", loc="lower center", ncol=10,
                bbox_to_anchor=(0.5, -0.025), frameon=False, columnspacing=1.0)
     fig.suptitle(
-        "Kernel t-SNE on sampled MNIST: increasing neutral-component regularization"
+        "RV with t-SNE's input affinity and a Student-t output on sampled MNIST: "
+        "increasing neutral-component regularization"
     )
     for suffix in ("png", "pdf"):
         fig.savefig(OUT / f"mnist_regularization_path.{suffix}", dpi=220,

@@ -50,7 +50,7 @@ validation. See the [test results](solver_checks.json).
 
 The [mnist_hollow_regularization](mnist_hollow_regularization/) directory uses
 exactly the same 2,000 observations, full-RV, hollow-RV, and t-SNE coordinates,
-and trajectories as the earlier `04_tether` experiment. Starting from the saved
+and trajectories as the [full-RV baseline](../04_full_rv_baseline/). Starting from the saved
 full-RV solution, four matched 500-step runs compare hollow RV, full RV at
 `eta=100` and `eta=1000`, and regularized hollow RV at `eta=100000`.
 
@@ -80,7 +80,7 @@ removed and are not part of this directory.
 The [hollow_regularization_sweep](hollow_regularization_sweep/) directory
 contains an experiment outside the manuscript that applies the regularized
 hollow objective up to `eta=1000000`. All branches start from the same full-RV
-state. Maps on common and individual scales, final metrics, and trajectories
+state. Maps on common and separate scales, final metrics, and trajectories
 show that the effect becomes visible around `eta=3000`, the target is reached
 almost exactly at `eta=100000`, and `eta=1000000` further degrades alignment and
 local fidelity.

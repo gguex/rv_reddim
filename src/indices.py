@@ -4,7 +4,7 @@ indices.py
 
 Similarity and quality indices used by the numerical experiments.
 
-Identity indices compare two *embeddings* (framework vs reference):
+Identity indices compare two *embeddings* (RV embedding vs reference):
     * ``procrustes_disparity`` — disparity after optimal rigid alignment (~0 = match)
     * ``knn_overlap``          — mean Jaccard-style overlap of their kNN graphs
 
@@ -12,8 +12,7 @@ Quality indices compare an *embedding* to the high-dimensional data / labels:
     * ``trustworthiness``      — scalar at fixed k (sklearn)
     * ``ari``                  — adjusted Rand index of k-means(embedding) vs labels
 
-``align_procrustes`` returns the reference-aligned framework embedding for overlay
-plots.
+``align_procrustes`` aligns an embedding onto a reference, for overlay plots.
 """
 
 from __future__ import annotations

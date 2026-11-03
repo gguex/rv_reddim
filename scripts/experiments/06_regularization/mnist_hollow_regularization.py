@@ -50,7 +50,7 @@ from src.rv_kernels import (
     rv_dimred,
 )
 
-OLD = ROOT / "results/04_tether"
+OLD = ROOT / "results/04_full_rv_baseline"
 OUT = ROOT / "results/06_regularization/mnist_hollow_regularization"
 CONFIG: dict[str, Any] = {
     "dataset": "MNIST test set, balanced prefix sample",
@@ -413,7 +413,7 @@ def main() -> None:
 
     source_paths = [
         Path(__file__).resolve(),
-        ROOT / "scripts/experiments/04_tether/tether_run.py",
+        ROOT / "scripts/experiments/04_full_rv_baseline/baseline_run.py",
         ROOT / "src/rv_kernels.py",
     ]
     artifact_paths = [

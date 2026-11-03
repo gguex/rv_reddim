@@ -1,4 +1,4 @@
-readout,n,q,n_in,invariance,predicted,rank,consistent,min_gap
+similarity,n,q,n_in,invariance,predicted,rank,consistent,min_gap
 student_t,30,1,30,1,29,29,True,426581652375298.4
 student_t,30,2,60,3,57,57,True,46499769958302.1
 student_t,30,3,90,6,84,84,True,32148774888884.516

@@ -1,7 +1,7 @@
 [project]
 name = "rv-dimred"
 version = "0.1.0"
-description = "Kernel-alignment framework and experiments for dimensionality reduction"
+description = "Code and experiments for 'The Kernel Inner Product Space: Dimensionality Reduction as Kernel Alignment' (TMLR)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

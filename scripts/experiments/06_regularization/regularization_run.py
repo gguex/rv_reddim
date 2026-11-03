@@ -37,7 +37,7 @@ from src.rv_kernels import (  # noqa: E402
 
 OUT = ROOT / "results/06_regularization/controlled_example"
 CONFIG = {
-    "dataset": "three isotropic Gaussian groups in R3, 20 objects per group",
+    "dataset": "three isotropic Gaussian groups in R3, 20 observations per group",
     "data_seed": 20260918,
     "centers": [[-2, 0, 0], [2, 0, 1], [0, 3, -1]],
     "noise_std": 0.6,
