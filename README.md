@@ -294,15 +294,18 @@ The code is released under the [MIT License](LICENSE). The datasets in `data/`
 come from their original providers, MNIST and the PBMC3k data of 10x Genomics as
 processed by scanpy, and remain under their own terms.
 
-## Citation
+## How to cite
+
+If you use this code or its results, please cite the paper:
 
 ```bibtex
-@article{guex2026kernel,
-  title   = {The Kernel Inner Product Space: Dimensionality Reduction as Kernel Alignment},
-  author  = {Guex, Guillaume},
-  journal = {Transactions on Machine Learning Research},
-  issn    = {2835-8856},
-  year    = {2026},
-  url     = {https://openreview.net/forum?id=UxUdmXFV0Z}
+@article{guex2026the,
+  title={The Kernel Inner Product Space: Dimensionality Reduction as Kernel Alignment},
+  author={Guillaume Guex},
+  journal={Transactions on Machine Learning Research},
+  issn={2835-8856},
+  year={2026},
+  url={https://openreview.net/forum?id=UxUdmXFV0Z},
+  note={}
 }
 ```
